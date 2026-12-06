@@ -804,7 +804,7 @@ body {
     <!-- ANA BÜYÜK RESİM TABLOSU (BAŞLIKLARI DONDURULMUŞ KAYDIRILABİLİR ALAN) -->
     <div class="table-wrapper" id="tableWrapper">
       <table class="tracker-table">
-        <thead>
+        <thead id="tableHead">
           <tr>
             <th class="col-no" id="thSortNo" style="cursor:pointer;" title="Sıralamayı değiştirmek için tıklayın">No ⇅</th>
             <th class="col-title">Video Konusu / Başlık</th>
@@ -996,7 +996,8 @@ async function sha256Hex(message) {
 
 const DEFAULT_CHANNELS = [
   { id: 'ch_retroshift', name: 'Retro Shift', defaultTime: '03:00' },
-  { id: 'ch_kanal2', name: 'akte_vergange', defaultTime: '19:00' }
+  { id: 'ch_retroshift_shorts', name: 'Retro Shift Shorts', defaultTime: '20:00' },
+  { id: 'ch_kanal2', name: 'Akte_Vergange', defaultTime: '19:00' }
 ];
 
 const INITIAL_VIDEOS_1_TO_30 = [
@@ -1069,6 +1070,20 @@ const VIDEOS_31_TO_65 = [
   { number: 63, publishDate: '2026-12-19', yearEra: '1942 Midway Torpedo Gunner / Video63_1942_MidwayTorpedoGunner', title: "What Was a Torpedo Bomber Gunner's Shift at the Battle of Midway?" },
   { number: 64, publishDate: '2026-12-20', yearEra: '1979 Three Mile Island Meltdown / Video64_1979_ThreeMileIslandMeltdown', title: "What Was the Nuclear Control Operator's Shift During Three Mile Island?" },
   { number: 65, publishDate: '2026-12-21', yearEra: '1899 Paris Moulin Rouge / Video65_1899_ParisMoulinRouge', title: 'What Was It Like Working Backstage at the Moulin Rouge in 1899 Paris?' }
+];
+
+// Retro Shift 66'dan 75'e kadar videolar: 22.12.2026'dan başlayarak her gün 1 video (Saat 03:00), Senaryo + Görseller + ElevenLabs Tamam (#66 Müzik de Tamam)
+const VIDEOS_66_TO_75 = [
+  { number: 66, publishDate: '2026-12-22', yearEra: "122 AD Hadrian's Wall Legionary / Video66_122AD_HadriansWallLegionary", title: "What Was a Shift as a Roman Legionary on Hadrian's Wall? (122 AD POV)", music: true },
+  { number: 67, publishDate: '2026-12-23', yearEra: '1560 Ottoman Istanbul Night Watch / Video67_1560_OttomanIstanbulNightWatch', title: 'What Was a Shift as an Ottoman Night Watchman in 1560 Istanbul? (POV)', music: false },
+  { number: 68, publishDate: '2026-12-24', yearEra: '64 AD Great Fire of Rome Vigiles / Video68_64AD_GreatFireOfRomeVigiles', title: 'What Was a Shift as a Roman Firefighter During the Great Fire of Rome? (64 AD POV)', music: false },
+  { number: 69, publishDate: '2026-12-25', yearEra: '1453 Ottoman Siege Sapper Constantinople / Video69_1453_OttomanSiegeSapperConstantinople', title: 'What Was a Shift as an Ottoman Siege Sapper Tunneling Beneath Constantinople? (1453 POV)', music: false },
+  { number: 70, publishDate: '2026-12-26', yearEra: '1300 BC Egyptian Embalmer / Video70_1300BC_EgyptianEmbalmerHouseOfTheDead', title: 'What Was a Shift as an Ancient Egyptian Embalmer in the House of the Dead? (1300 BC POV)', music: false },
+  { number: 71, publishDate: '2026-12-27', yearEra: '480 BC Spartan Hoplite Thermopylae / Video71_480BC_SpartanHopliteThermopylae', title: 'What Was a Shift as a Spartan Hoplite at Thermopylae? (480 BC POV)', music: false },
+  { number: 72, publishDate: '2026-12-28', yearEra: '1590 Topkapı Palace Bostancı Guard / Video72_1590_TopkapiPalaceBostanciGuard', title: 'What Was a Shift as an Ottoman Palace Guard (Bostancı) in Topkapı? (1590 POV)', music: false },
+  { number: 73, publishDate: '2026-12-29', yearEra: '100 AD Roman Baths Furnace Slave / Video73_100AD_RomanBathsFurnaceSlave', title: 'What Was a Shift as a Roman Hypocaust Furnace Slave Beneath the Baths? (100 AD POV)', music: false },
+  { number: 74, publishDate: '2026-12-30', yearEra: '870 AD Viking Longship North Sea / Video74_870AD_VikingLongshipNorthSea', title: 'What Was a Shift on a Viking Longship Crossing the North Sea in a Gale? (870 AD POV)', music: false },
+  { number: 75, publishDate: '2026-12-31', yearEra: '1526 Ottoman Mohács Janissary Gunner / Video75_1526_OttomanMohacsJanissaryGunner', title: 'What Was a Shift as an Ottoman Janissary Gunner at the Battle of Mohács? (1526 POV)', music: false }
 ];
 
 // akte_vergange kanalı 7'den 20'ye kadar videolar: 6. video 13.12.2026 Pazar 19:00'da olduğu için 7. video 20.12.2026 Pazar 19:00'dan itibaren her Pazar 19:00
@@ -1194,7 +1209,7 @@ let activeChannelId = 'ch_retroshift';
 let videos = [];
 let currentFilter = 'all';
 let searchQuery = '';
-let sortAsc = true;
+let sortMode = 'num_asc'; // 'num_asc', 'num_desc', 'date_asc'
 
 function formatYMD(d) {
   const y = d.getFullYear();
@@ -1221,7 +1236,7 @@ function getChannelName(channelId) {
 
 // Mevcut kullanıcı verilerini korur, Retro Shift 31-65 ve akte_vergange 7-20 eksikse ekler
 function ensureVideoFieldsAndBatches() {
-  const retroChannel = channels.find(c => c.name.toLowerCase().includes('retro')) || channels[0] || { id: 'ch_retroshift' };
+  const retroChannel = channels.find(c => c.id === 'ch_retroshift' || (c.name.toLowerCase().includes('retro') && !c.name.toLowerCase().includes('short'))) || channels[0] || { id: 'ch_retroshift' };
   const retroChannelId = retroChannel.id;
 
   let akteChannel = channels.find(c => c.name.toLowerCase().includes('akte') || c.name.toLowerCase().includes('vergang'));
@@ -1255,6 +1270,31 @@ function ensureVideoFieldsAndBatches() {
         images: true,
         elevenlabs: false,
         music: false,
+        capcut: false,
+        youtubeUpload: false,
+        publishDate: item.publishDate,
+        publishTime: '03:00',
+        publishStatus: 'draft',
+        notes: ''
+      });
+      addedNewBatch = true;
+    }
+  });
+
+  // Retro Shift 66-75 kontrolü (22.12.2026 - 31.12.2026, Saat 03:00, Senaryo + Görseller + ElevenLabs Tamam)
+  VIDEOS_66_TO_75.forEach(item => {
+    const existing = videos.find(v => v.channelId === retroChannelId && Number(v.number) === item.number);
+    if (!existing) {
+      videos.push({
+        id: 'v_retro_' + item.number,
+        channelId: retroChannelId,
+        number: item.number,
+        yearEra: item.yearEra,
+        title: item.title,
+        script: true,
+        images: true,
+        elevenlabs: true,
+        music: !!item.music,
         capcut: false,
         youtubeUpload: false,
         publishDate: item.publishDate,
@@ -1347,6 +1387,8 @@ function loadState() {
 
   ensureVideoFieldsAndBatches();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(videos));
+  sortMode = isShortsChannel(activeChannelId) ? 'date_asc' : 'num_asc';
+  updateSortLabel();
   syncDefaultTimeInput();
 }
 
@@ -1435,8 +1477,38 @@ function getChannelVideos() {
   return videos.filter(v => v.channelId === activeChannelId);
 }
 
+function isShortsChannel(channelId) {
+  if (!channelId || channelId === 'all') return false;
+  const ch = channels.find(c => c.id === channelId);
+  return !!(ch && ch.name.toLowerCase().includes('short'));
+}
+
 function isRowDone(v) {
-  return v.script && v.images && v.elevenlabs && v.music && v.capcut && v.youtubeUpload;
+  if (isShortsChannel(v.channelId)) {
+    return !!(v.capcut && v.youtubeUpload);
+  }
+  return !!(v.script && v.images && v.elevenlabs && v.music && v.capcut && v.youtubeUpload);
+}
+
+function updateSortLabel() {
+  const lbl = document.getElementById('sortDirLabel');
+  if (!lbl) return;
+  if (sortMode === 'date_asc') lbl.textContent = 'Yayın Tarihi';
+  else if (sortMode === 'num_desc') lbl.textContent = 'Son → 1';
+  else lbl.textContent = '1 → Son';
+}
+
+function getSortedVideos(list) {
+  return [...list].sort((a, b) => {
+    if (sortMode === 'date_asc') {
+      const da = a.publishDate || '9999-99-99';
+      const db = b.publishDate || '9999-99-99';
+      if (da !== db) return da.localeCompare(db);
+      return b.number - a.number;
+    }
+    if (sortMode === 'num_desc') return b.number - a.number;
+    return a.number - b.number;
+  });
 }
 
 function renderChannelBar() {
@@ -1470,13 +1542,80 @@ function renderChannelBar() {
 window.selectChannel = function(channelId) {
   activeChannelId = channelId;
   localStorage.setItem(ACTIVE_CHANNEL_KEY, activeChannelId);
+  currentFilter = 'all';
+  sortMode = isShortsChannel(activeChannelId) ? 'date_asc' : 'num_asc';
+  updateSortLabel();
   syncDefaultTimeInput();
   renderAll();
 };
 
+function renderFilterPills() {
+  const container = document.getElementById('filterPills');
+  if (!container) return;
+  const isShorts = isShortsChannel(activeChannelId);
+
+  const pills = isShorts
+    ? [
+        { key: 'all', label: 'Tümü' },
+        { key: 'incomplete', label: '⏳ Sadece Eksikler' },
+        { key: 'missing_capcut', label: '🎬 Video Hazır Olmayan' },
+        { key: 'missing_upload', label: '📤 Yükleme Bekleyen' },
+        { key: 'done', label: '✅ Tamamlananlar' }
+      ]
+    : [
+        { key: 'all', label: 'Tümü' },
+        { key: 'incomplete', label: '⏳ Sadece Eksikleri Olanlar' },
+        { key: 'missing_images', label: '🖼️ Görsel Bekleyen' },
+        { key: 'missing_elevenlabs', label: '🎙️ ElevenLabs Bekleyen' },
+        { key: 'missing_music', label: '🎵 Müzik Bekleyen' },
+        { key: 'missing_capcut', label: '✂️ CapCut Bekleyen' },
+        { key: 'missing_upload', label: '📤 Yükleme Bekleyen' },
+        { key: 'done', label: '✅ Tamamlananlar' }
+      ];
+
+  container.innerHTML = pills.map(p => `
+    <button class="pill ${currentFilter === p.key ? 'active' : ''}" data-filter="${p.key}">${p.label}</button>
+  `).join('');
+
+  container.querySelectorAll('.pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentFilter = btn.getAttribute('data-filter');
+      renderFilterPills();
+      renderTable();
+    });
+  });
+}
+
 function renderSummary() {
   const list = getChannelVideos();
   const total = list.length;
+  const isShorts = isShortsChannel(activeChannelId);
+
+  if (isShorts) {
+    const readyCount = list.filter(v => v.capcut).length;
+    const uploaded = list.filter(v => v.youtubeUpload).length;
+    const remaining = total - uploaded;
+    document.getElementById('summaryBar').innerHTML = `
+      <div class="sum-box">
+        <span class="sum-label">📱 Toplam Short</span>
+        <span class="sum-val">${total}</span>
+      </div>
+      <div class="sum-box">
+        <span class="sum-label">🎬 Video Hazır</span>
+        <span class="sum-val" style="color:${readyCount === total && total > 0 ? '#34d399' : '#fbbf24'}">${readyCount} / ${total}</span>
+      </div>
+      <div class="sum-box">
+        <span class="sum-label">📤 YouTube Yüklendi</span>
+        <span class="sum-val" style="color:#60a5fa">${uploaded} / ${total}</span>
+      </div>
+      <div class="sum-box">
+        <span class="sum-label">⏳ Kalan Short</span>
+        <span class="sum-val" style="color:#cbd5e1">${remaining}</span>
+      </div>
+    `;
+    return;
+  }
+
   const imagesDone = list.filter(v => v.images).length;
   const eleven = list.filter(v => v.elevenlabs).length;
   const music = list.filter(v => v.music).length;
@@ -1511,12 +1650,51 @@ function renderSummary() {
   `;
 }
 
+function renderTableHead(isShorts) {
+  const thead = document.getElementById('tableHead');
+  if (!thead) return;
+  if (isShorts) {
+    thead.innerHTML = `
+      <tr>
+        <th class="col-no" id="thSortNo" style="cursor:pointer;" title="Sıralamayı değiştirmek için tıklayın">No ⇅</th>
+        <th class="col-title">Short Video Konusu / Başlık</th>
+        <th class="col-check">🎬 Video<br><small>Hazır mı?</small></th>
+        <th class="col-check">📤 YouTube<br><small>Yüklendi mi?</small></th>
+        <th class="col-date">📅 Yayın Günü & Saati<br><small>Her Gün 20:00</small></th>
+        <th class="col-status">Durum</th>
+        <th class="col-action"></th>
+      </tr>
+    `;
+  } else {
+    thead.innerHTML = `
+      <tr>
+        <th class="col-no" id="thSortNo" style="cursor:pointer;" title="Sıralamayı değiştirmek için tıklayın">No ⇅</th>
+        <th class="col-title">Video Konusu / Başlık</th>
+        <th class="col-check">📝 Senaryo<br><small>Metin Hazır mı?</small></th>
+        <th class="col-check">🖼️ Görseller<br><small>Oluşturuldu mu?</small></th>
+        <th class="col-check">🎙️ ElevenLabs<br><small>Ses Hazır mı?</small></th>
+        <th class="col-check">🎵 YT Müzik<br><small>İndirildi mi?</small></th>
+        <th class="col-check">✂️ CapCut<br><small>Bitti mi?</small></th>
+        <th class="col-check">📤 YouTube<br><small>Yüklendi mi?</small></th>
+        <th class="col-date">📅 Yayın Günü & Saati<br><small>Planlanan Tarih</small></th>
+        <th class="col-status">Durum</th>
+        <th class="col-action"></th>
+      </tr>
+    `;
+  }
+  const thSortNo = document.getElementById('thSortNo');
+  if (thSortNo) thSortNo.addEventListener('click', window.cycleSortMode);
+}
+
 function renderTable() {
   const tbody = document.getElementById('tableBody');
+  const isShorts = isShortsChannel(activeChannelId);
+  renderTableHead(isShorts);
+  const colSpan = isShorts ? 7 : 11;
   const baseList = getChannelVideos();
 
-  const filtered = baseList
-    .filter(v => {
+  const filtered = getSortedVideos(
+    baseList.filter(v => {
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
         if (!`${v.number} ${v.title} ${v.yearEra} ${v.notes} ${getChannelName(v.channelId)}`.toLowerCase().includes(q)) return false;
@@ -1530,12 +1708,12 @@ function renderTable() {
       if (currentFilter === 'done') return isRowDone(v);
       return true;
     })
-    .sort((a, b) => sortAsc ? a.number - b.number : b.number - a.number);
+  );
 
   if (filtered.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="11" style="text-align:center; padding:32px; color:#94a3b8;">
+        <td colspan="${colSpan}" style="text-align:center; padding:32px; color:#94a3b8;">
           Bu kanalda veya filtrede henüz video yok. Sağ üstteki <strong>"+ Yeni Video"</strong> butonundan ekleyebilirsiniz.
         </td>
       </tr>
@@ -1546,6 +1724,20 @@ function renderTable() {
   tbody.innerHTML = filtered.map(v => {
     const done = isRowDone(v);
     const showChannelBadge = activeChannelId === 'all';
+    const stageCells = isShorts
+      ? `
+        <td class="col-check">${renderCheckBtn(v.id, 'capcut', v.capcut)}</td>
+        <td class="col-check">${renderCheckBtn(v.id, 'youtubeUpload', v.youtubeUpload)}</td>
+      `
+      : `
+        <td class="col-check">${renderCheckBtn(v.id, 'script', v.script)}</td>
+        <td class="col-check">${renderCheckBtn(v.id, 'images', v.images)}</td>
+        <td class="col-check">${renderCheckBtn(v.id, 'elevenlabs', v.elevenlabs)}</td>
+        <td class="col-check">${renderCheckBtn(v.id, 'music', v.music)}</td>
+        <td class="col-check">${renderCheckBtn(v.id, 'capcut', v.capcut)}</td>
+        <td class="col-check">${renderCheckBtn(v.id, 'youtubeUpload', v.youtubeUpload)}</td>
+      `;
+
     return `
       <tr id="row_${v.id}" class="${done ? 'row-done' : ''}">
         <td class="col-no">#${v.number}</td>
@@ -1557,12 +1749,7 @@ function renderTable() {
             ${v.notes ? `<span class="note-inline">📌 ${escapeHtml(v.notes)}</span>` : ''}
           </div>
         </td>
-        <td class="col-check">${renderCheckBtn(v.id, 'script', v.script)}</td>
-        <td class="col-check">${renderCheckBtn(v.id, 'images', v.images)}</td>
-        <td class="col-check">${renderCheckBtn(v.id, 'elevenlabs', v.elevenlabs)}</td>
-        <td class="col-check">${renderCheckBtn(v.id, 'music', v.music)}</td>
-        <td class="col-check">${renderCheckBtn(v.id, 'capcut', v.capcut)}</td>
-        <td class="col-check">${renderCheckBtn(v.id, 'youtubeUpload', v.youtubeUpload)}</td>
+        ${stageCells}
         <td class="col-date">
           <div class="date-inline-wrap">
             <input type="date" class="inline-input" value="${v.publishDate || ''}" onchange="updateField('${v.id}', 'publishDate', this.value)" />
@@ -1692,8 +1879,17 @@ function escapeHtml(s) {
 function renderAll() {
   renderChannelBar();
   renderSummary();
+  renderFilterPills();
   renderTable();
 }
+
+window.cycleSortMode = function() {
+  if (sortMode === 'num_asc') sortMode = 'num_desc';
+  else if (sortMode === 'num_desc') sortMode = 'date_asc';
+  else sortMode = 'num_asc';
+  updateSortLabel();
+  renderTable();
+};
 
 let appStarted = false;
 
@@ -1751,36 +1947,18 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  document.querySelectorAll('#filterPills .pill').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('#filterPills .pill').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      currentFilter = btn.getAttribute('data-filter');
-      renderTable();
-    });
-  });
-
   document.getElementById('searchInput').addEventListener('input', e => {
     searchQuery = e.target.value.trim();
     renderTable();
   });
 
-  const toggleSort = () => {
-    sortAsc = !sortAsc;
-    const lbl = document.getElementById('sortDirLabel');
-    if (lbl) lbl.textContent = sortAsc ? '1 → Son' : 'Son → 1';
-    renderTable();
-  };
-
   const sortBtn = document.getElementById('sortToggleBtn');
-  if (sortBtn) sortBtn.addEventListener('click', toggleSort);
-  const thSortNo = document.getElementById('thSortNo');
-  if (thSortNo) thSortNo.addEventListener('click', toggleSort);
+  if (sortBtn) sortBtn.addEventListener('click', window.cycleSortMode);
 
   const jumpBtn = document.getElementById('jumpNextBtn');
   if (jumpBtn) {
     jumpBtn.addEventListener('click', () => {
-      const list = getChannelVideos().sort((a, b) => a.number - b.number);
+      const list = getSortedVideos(getChannelVideos());
       const nextIncomplete = list.find(v => !isRowDone(v));
       if (!nextIncomplete) return;
       const rowEl = document.getElementById('row_' + nextIncomplete.id);
