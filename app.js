@@ -3,9 +3,42 @@ import { db, isFirebaseInitialized, doc, setDoc, onSnapshot } from './firebase-c
 const STORAGE_KEY = 'retroshift_youtube_tracker_multichannel_v1';
 const CHANNELS_STORAGE_KEY = 'retroshift_youtube_channels_v1';
 const ACTIVE_CHANNEL_KEY = 'retroshift_youtube_active_channel_v1';
+const MULTI_VIDEOS_STORAGE_KEY = 'ytakip_multi_videos_v1';
 const AUTH_STORAGE_KEY = 'ytakip_auth_token_v1';
 const EXPECTED_AUTH_HASH = '6e5f59abdf8a7953a2ea21fa07bde40e11301df9eed8048ae7bd3aab58ef770d';
 const FIRESTORE_DOC_ID = 'youtube_video_takip';
+
+// Masaüstündeki "Multi Youtube" klasöründeki 10 kanal (TSİ yükleme saatine göre sıralı)
+const MULTI_CHANNELS = [
+  { code: 'TR', flag: '🇹🇷', name: 'Geçmişin Arşivi', handle: '@GecmisinArsiviTR', tsi: '18:00', window: '18:00–19:30 TSİ' },
+  { code: 'FI', flag: '🇫🇮', name: 'Menneisyyden Arkisto', handle: '@MenneisyydenArkistoFI', tsi: '18:30', window: '18:30–20:00 TSİ' },
+  { code: 'SV', flag: '🇸🇪', name: 'Det Förflutnas Arkiv', handle: '@DetForflutnasArkivSV', tsi: '19:00', window: '19:00–20:30 TSİ' },
+  { code: 'NO', flag: '🇳🇴', name: 'Fortidens Arkiv', handle: '@FortidensArkivNO', tsi: '19:00', window: '19:00–20:30 TSİ' },
+  { code: 'NL', flag: '🇳🇱', name: 'Dossier Verleden', handle: '@DossierVerledenNL', tsi: '19:30', window: '19:30–21:00 TSİ' },
+  { code: 'FR', flag: '🇫🇷', name: 'Archives du Passé', handle: '@ArchivesDuPasseFR', tsi: '20:00', window: '20:00–21:30 TSİ' },
+  { code: 'IT', flag: '🇮🇹', name: 'Archivi del Passato', handle: '@ArchiviDelPassatoIT', tsi: '20:00', window: '20:00–21:30 TSİ' },
+  { code: 'PT', flag: '🇵🇹', name: 'Arquivos do Passado', handle: '@ArquivosDoPassadoPT', tsi: '21:00', window: '21:00–22:30 TSİ' },
+  { code: 'ES', flag: '🇪🇸', name: 'Archivos del Pasado', handle: '@ArchivosDelPasadoOficial', tsi: '21:30', window: '21:30–23:00 TSİ' },
+  { code: 'EN', flag: '🇺🇸', name: 'Archives of the Past', handle: '@ArchivesOfThePastEN', tsi: '22:00', window: '22:00–00:00 TSİ' }
+];
+
+function createEmptyMultiUploads() {
+  const obj = {};
+  MULTI_CHANNELS.forEach(c => { obj[c.code] = false; });
+  return obj;
+}
+
+const DEFAULT_MULTI_VIDEOS = [
+  {
+    id: 'mv_1',
+    number: 1,
+    title: '18 Mart 1945 — 37 Me 262 vs 1.221 Amerikan Bombardıman Uçağı (Skyway Chariot)',
+    subtitle: 'When 37 German Jets Ambushed 1,221 American Bombers Over Berlin • 5:55',
+    publishDate: '2026-12-29',
+    notes: '10 dil paketi hazır (08_coklu_dil_kanallari)',
+    uploads: createEmptyMultiUploads()
+  }
+];
 
 async function sha256Hex(message) {
   if (window.crypto && window.crypto.subtle) {
@@ -273,7 +306,9 @@ const AKTE_VIDEOS_7_TO_20 = [
 let channels = [];
 let activeChannelId = 'ch_retroshift';
 let videos = [];
+let multiVideos = [];
 let currentFilter = 'all';
+let multiMissingChannelFilter = null; // e.g. 'FR' to show videos not yet uploaded to FR
 let searchQuery = '';
 let sortMode = 'num_asc'; // 'num_asc', 'num_desc', 'date_asc'
 
@@ -413,11 +448,23 @@ function loadState() {
   }
 
   const savedActive = localStorage.getItem(ACTIVE_CHANNEL_KEY);
-  if (savedActive && (savedActive === 'all' || channels.some(c => c.id === savedActive))) {
+  if (savedActive && (savedActive === 'all' || savedActive === 'multi_youtube' || channels.some(c => c.id === savedActive))) {
     activeChannelId = savedActive;
   } else {
     activeChannelId = channels[0].id;
   }
+
+  const savedMulti = localStorage.getItem(MULTI_VIDEOS_STORAGE_KEY);
+  if (savedMulti) {
+    try {
+      multiVideos = JSON.parse(savedMulti);
+    } catch (e) {}
+  }
+  if (!Array.isArray(multiVideos) || multiVideos.length === 0) {
+    multiVideos = JSON.parse(JSON.stringify(DEFAULT_MULTI_VIDEOS));
+  }
+  ensureMultiVideoFields();
+  localStorage.setItem(MULTI_VIDEOS_STORAGE_KEY, JSON.stringify(multiVideos));
 
   const savedVideos = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('retroshift_youtube_tracker_1perday_v1');
   if (savedVideos) {
@@ -458,9 +505,38 @@ function loadState() {
   syncDefaultTimeInput();
 }
 
+function ensureMultiVideoFields() {
+  multiVideos.forEach(mv => {
+    if (!mv.uploads || typeof mv.uploads !== 'object') {
+      mv.uploads = createEmptyMultiUploads();
+    } else {
+      MULTI_CHANNELS.forEach(c => {
+        if (typeof mv.uploads[c.code] !== 'boolean') mv.uploads[c.code] = false;
+      });
+    }
+  });
+}
+
+function getMultiDoneCount(mv) {
+  let count = 0;
+  MULTI_CHANNELS.forEach(c => {
+    if (mv.uploads && mv.uploads[c.code]) count++;
+  });
+  return count;
+}
+
+function isMultiRowDone(mv) {
+  return getMultiDoneCount(mv) === MULTI_CHANNELS.length;
+}
+
 function syncDefaultTimeInput() {
   const timeInput = document.getElementById('defaultTimeInput');
-  if (!timeInput) return;
+  const timeBox = document.querySelector('.default-time-box');
+  const autoBtn = document.getElementById('autoScheduleBtn');
+  const isMulti = activeChannelId === 'multi_youtube';
+  if (timeBox) timeBox.style.display = isMulti ? 'none' : 'inline-flex';
+  if (autoBtn) autoBtn.style.display = isMulti ? 'none' : 'inline-flex';
+  if (!timeInput || isMulti) return;
   const ch = getActiveChannelObj();
   timeInput.value = ch.defaultTime || '03:00';
 }
@@ -468,6 +544,7 @@ function syncDefaultTimeInput() {
 async function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(videos));
   localStorage.setItem(CHANNELS_STORAGE_KEY, JSON.stringify(channels));
+  localStorage.setItem(MULTI_VIDEOS_STORAGE_KEY, JSON.stringify(multiVideos));
   localStorage.setItem(ACTIVE_CHANNEL_KEY, activeChannelId);
 
   if (isFirebaseInitialized && db) {
@@ -477,6 +554,7 @@ async function saveState() {
       await setDoc(docRef, {
         channels,
         videos,
+        multiVideos,
         updatedAt: new Date().toISOString()
       });
       setCloudBadge('☁️ Bulut Aktif 🟢', 'online');
@@ -519,8 +597,20 @@ function initFirebaseRealtimeSync() {
           }
         }
 
+        if (data && Array.isArray(data.multiVideos) && data.multiVideos.length > 0) {
+          if (JSON.stringify(data.multiVideos) !== JSON.stringify(multiVideos)) {
+            multiVideos = data.multiVideos;
+            ensureMultiVideoFields();
+            localStorage.setItem(MULTI_VIDEOS_STORAGE_KEY, JSON.stringify(multiVideos));
+            changed = true;
+          }
+        } else if (data && !Array.isArray(data.multiVideos)) {
+          // Bulutta henüz multiVideos alanı yoksa başlangıç verisini senkronize et
+          saveState();
+        }
+
         if (changed) {
-          if (activeChannelId !== 'all' && !channels.some(c => c.id === activeChannelId)) {
+          if (activeChannelId !== 'all' && activeChannelId !== 'multi_youtube' && !channels.some(c => c.id === activeChannelId)) {
             activeChannelId = channels[0].id;
           }
           syncDefaultTimeInput();
@@ -592,6 +682,13 @@ function renderChannelBar() {
     `;
   }).join('');
 
+  const multiTabHtml = `
+    <button type="button" class="channel-tab multi-tab ${activeChannelId === 'multi_youtube' ? 'active' : ''}" onclick="selectChannel('multi_youtube')">
+      <span>🌍 Multi YouTube (10 Kanal)</span>
+      <span class="channel-count">${multiVideos.length}</span>
+    </button>
+  `;
+
   const allTabHtml = `
     <button type="button" class="channel-tab ${activeChannelId === 'all' ? 'active' : ''}" onclick="selectChannel('all')">
       <span>🌐 Tüm Kanallar</span>
@@ -599,9 +696,9 @@ function renderChannelBar() {
     </button>
   `;
 
-  container.innerHTML = tabsHtml + allTabHtml;
+  container.innerHTML = tabsHtml + multiTabHtml + allTabHtml;
   if (editBtn) {
-    editBtn.style.display = activeChannelId === 'all' ? 'none' : 'inline-flex';
+    editBtn.style.display = (activeChannelId === 'all' || activeChannelId === 'multi_youtube') ? 'none' : 'inline-flex';
   }
 }
 
@@ -609,15 +706,68 @@ window.selectChannel = function(channelId) {
   activeChannelId = channelId;
   localStorage.setItem(ACTIVE_CHANNEL_KEY, activeChannelId);
   currentFilter = 'all';
+  multiMissingChannelFilter = null;
   sortMode = isShortsChannel(activeChannelId) ? 'date_asc' : 'num_asc';
   updateSortLabel();
   syncDefaultTimeInput();
   renderAll();
 };
 
+window.toggleMultiChannelFilter = function(code) {
+  if (multiMissingChannelFilter === code) {
+    multiMissingChannelFilter = null;
+  } else {
+    multiMissingChannelFilter = code;
+  }
+  renderFilterPills();
+  renderTable();
+};
+
 function renderFilterPills() {
   const container = document.getElementById('filterPills');
   if (!container) return;
+
+  if (activeChannelId === 'multi_youtube') {
+    const pills = [
+      { key: 'all', label: 'Tümü' },
+      { key: 'incomplete', label: '⏳ Eksik Kanalı Olanlar' },
+      { key: 'done', label: '✅ 10/10 Tamamlananlar' }
+    ];
+    let html = pills.map(p => `
+      <button class="pill ${currentFilter === p.key && !multiMissingChannelFilter ? 'active' : ''}" data-filter="${p.key}">${p.label}</button>
+    `).join('');
+
+    if (multiMissingChannelFilter) {
+      const chInfo = MULTI_CHANNELS.find(c => c.code === multiMissingChannelFilter);
+      html += `
+        <button class="pill active" id="clearMultiChFilterBtn">
+          ${chInfo ? chInfo.flag + ' ' + chInfo.code : multiMissingChannelFilter} Yüklenmeyenler ✕
+        </button>
+      `;
+    } else {
+      html += `<span style="font-size:0.74rem; color:#64748b; padding:5px 6px;">💡 Sütun başlığına (🇹🇷 TR, 🇫🇷 FR...) tıklayıp o kanalda eksik olanları süzebilirsiniz.</span>`;
+    }
+
+    container.innerHTML = html;
+    container.querySelectorAll('.pill[data-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentFilter = btn.getAttribute('data-filter');
+        multiMissingChannelFilter = null;
+        renderFilterPills();
+        renderTable();
+      });
+    });
+    const clearBtn = document.getElementById('clearMultiChFilterBtn');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        multiMissingChannelFilter = null;
+        renderFilterPills();
+        renderTable();
+      });
+    }
+    return;
+  }
+
   const isShorts = isShortsChannel(activeChannelId);
 
   const pills = isShorts
@@ -653,6 +803,34 @@ function renderFilterPills() {
 }
 
 function renderSummary() {
+  if (activeChannelId === 'multi_youtube') {
+    const totalVids = multiVideos.length;
+    const fullyDone = multiVideos.filter(mv => isMultiRowDone(mv)).length;
+    const totalSlots = totalVids * MULTI_CHANNELS.length;
+    const uploadedSlots = multiVideos.reduce((acc, mv) => acc + getMultiDoneCount(mv), 0);
+    const remainingSlots = totalSlots - uploadedSlots;
+
+    document.getElementById('summaryBar').innerHTML = `
+      <div class="sum-box">
+        <span class="sum-label">🌍 Toplam Video</span>
+        <span class="sum-val">${totalVids}</span>
+      </div>
+      <div class="sum-box">
+        <span class="sum-label">✅ 10/10 Tamamlanan</span>
+        <span class="sum-val" style="color:${fullyDone === totalVids && totalVids > 0 ? '#34d399' : '#fbbf24'}">${fullyDone} / ${totalVids}</span>
+      </div>
+      <div class="sum-box">
+        <span class="sum-label">📤 Toplam Kanal Yüklemesi</span>
+        <span class="sum-val" style="color:#60a5fa">${uploadedSlots} / ${totalSlots}</span>
+      </div>
+      <div class="sum-box">
+        <span class="sum-label">⏳ Bekleyen Yükleme</span>
+        <span class="sum-val" style="color:${remainingSlots === 0 ? '#34d399' : '#cbd5e1'}">${remainingSlots}</span>
+      </div>
+    `;
+    return;
+  }
+
   const list = getChannelVideos();
   const total = list.length;
   const isShorts = isShortsChannel(activeChannelId);
@@ -752,7 +930,172 @@ function renderTableHead(isShorts) {
   if (thSortNo) thSortNo.addEventListener('click', window.cycleSortMode);
 }
 
+function renderMultiYoutubeTable() {
+  const thead = document.getElementById('tableHead');
+  const tbody = document.getElementById('tableBody');
+
+  if (thead) {
+    const chHeaders = MULTI_CHANNELS.map(ch => {
+      const uploadedInCh = multiVideos.filter(mv => mv.uploads && mv.uploads[ch.code]).length;
+      const isFiltered = multiMissingChannelFilter === ch.code;
+      const tip = `${ch.name} (${ch.handle}) • En iyi saat: ${ch.window} • Yüklenen: ${uploadedInCh}/${multiVideos.length} (Eksikleri süzmek için tıkla)`;
+      return `
+        <th class="multi-col-th ${isFiltered ? 'filter-col-active' : ''}" onclick="toggleMultiChannelFilter('${ch.code}')" title="${escapeHtml(tip)}">
+          <span class="multi-col-code">${ch.flag} ${ch.code}</span>
+          <span class="multi-col-time">${ch.tsi}</span>
+        </th>
+      `;
+    }).join('');
+
+    thead.innerHTML = `
+      <tr>
+        <th class="col-no" id="thSortNo" style="cursor:pointer;" title="Sıralamayı değiştirmek için tıklayın">No ⇅</th>
+        <th class="col-title">Video Konusu / Başlık</th>
+        <th class="col-multi-date">📅 Yayın Tarihi</th>
+        <th class="col-multi-prog" title="Yüklenen kanal sayısı (Tıklayınca 10 kanalı toplu işaretler)">Durum</th>
+        ${chHeaders}
+        <th class="col-action"></th>
+      </tr>
+    `;
+    const thSortNo = document.getElementById('thSortNo');
+    if (thSortNo) thSortNo.addEventListener('click', window.cycleSortMode);
+  }
+
+  const filtered = getSortedVideos(
+    multiVideos.filter(mv => {
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        if (!`${mv.number} ${mv.title} ${mv.subtitle || ''} ${mv.notes || ''}`.toLowerCase().includes(q)) return false;
+      }
+      if (multiMissingChannelFilter) {
+        return !(mv.uploads && mv.uploads[multiMissingChannelFilter]);
+      }
+      if (currentFilter === 'incomplete') return !isMultiRowDone(mv);
+      if (currentFilter === 'done') return isMultiRowDone(mv);
+      return true;
+    })
+  );
+
+  const colSpan = 5 + MULTI_CHANNELS.length;
+  if (filtered.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="${colSpan}" style="text-align:center; padding:32px; color:#94a3b8;">
+          Bu filtrede Multi YouTube videosu yok. Yeni video eklemek için sağ üstteki <strong>"+ Yeni Video"</strong> butonunu kullanabilirsiniz.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(mv => {
+    const doneCount = getMultiDoneCount(mv);
+    const allDone = doneCount === MULTI_CHANNELS.length;
+    const progClass = allDone ? 'complete' : (doneCount > 0 ? 'partial' : '');
+
+    const channelCells = MULTI_CHANNELS.map(ch => {
+      const isUploaded = !!(mv.uploads && mv.uploads[ch.code]);
+      const tip = `${ch.flag} ${ch.name} (${ch.handle}) • ${ch.window} — ${isUploaded ? 'Yüklendi' : 'Bekliyor'}`;
+      return `
+        <td class="multi-cell">
+          <button type="button" class="multi-check-btn ${isUploaded ? 'done' : ''}" onclick="toggleMultiUpload('${mv.id}', '${ch.code}')" title="${escapeHtml(tip)}">
+            ${isUploaded ? '✅' : '⬜'}
+          </button>
+        </td>
+      `;
+    }).join('');
+
+    return `
+      <tr id="row_${mv.id}" class="${allDone ? 'row-done' : ''}">
+        <td class="col-no">#${mv.number}</td>
+        <td class="col-title">
+          <div class="video-main-title">${escapeHtml(mv.title)}</div>
+          <div class="video-sub-info">
+            ${mv.subtitle ? `<span>🎬 ${escapeHtml(mv.subtitle)}</span>` : ''}
+            ${mv.notes ? `<span class="note-inline">📌 ${escapeHtml(mv.notes)}</span>` : ''}
+          </div>
+        </td>
+        <td class="col-multi-date">
+          <input type="date" class="inline-input" value="${mv.publishDate || ''}" onchange="updateMultiDate('${mv.id}', this.value)" />
+        </td>
+        <td class="col-multi-prog">
+          <button type="button" class="multi-prog-btn ${progClass}" onclick="toggleAllMultiChannels('${mv.id}')" title="Tüm 10 kanalı tek tıkla tamamla / sıfırla">
+            ${doneCount}/${MULTI_CHANNELS.length}
+          </button>
+        </td>
+        ${channelCells}
+        <td class="col-action">
+          <button class="edit-icon-btn" onclick="openMultiModal('${mv.id}')" title="Düzenle / Sil">✏️</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+window.toggleMultiUpload = function(id, code) {
+  const mv = multiVideos.find(x => x.id === id);
+  if (!mv) return;
+  if (!mv.uploads) mv.uploads = createEmptyMultiUploads();
+  mv.uploads[code] = !mv.uploads[code];
+  renderAll();
+  saveState();
+};
+
+window.toggleAllMultiChannels = function(id) {
+  const mv = multiVideos.find(x => x.id === id);
+  if (!mv) return;
+  if (!mv.uploads) mv.uploads = createEmptyMultiUploads();
+  const targetState = !isMultiRowDone(mv);
+  MULTI_CHANNELS.forEach(c => { mv.uploads[c.code] = targetState; });
+  renderAll();
+  saveState();
+};
+
+window.updateMultiDate = function(id, val) {
+  const mv = multiVideos.find(x => x.id === id);
+  if (!mv) return;
+  mv.publishDate = val;
+  saveState();
+};
+
+window.openMultiModal = function(id) {
+  const modal = document.getElementById('multiVideoModal');
+  const delBtn = document.getElementById('deleteMultiVideoBtn');
+  if (!id) {
+    const nextNo = multiVideos.length ? Math.max(...multiVideos.map(x => Number(x.number) || 0)) + 1 : 1;
+    document.getElementById('multiModalTitle').textContent = '🌍 Yeni Multi YouTube Videosu Ekle';
+    document.getElementById('multiFormId').value = '';
+    document.getElementById('multiFormNumber').value = nextNo;
+    document.getElementById('multiFormDate').value = formatYMD(new Date());
+    document.getElementById('multiFormTitle').value = '';
+    document.getElementById('multiFormSubtitle').value = '';
+    document.getElementById('multiFormNotes').value = '';
+    delBtn.style.display = 'none';
+  } else {
+    const mv = multiVideos.find(x => x.id === id);
+    if (!mv) return;
+    document.getElementById('multiModalTitle').textContent = `🌍 Multi Video #${mv.number} Düzenle`;
+    document.getElementById('multiFormId').value = mv.id;
+    document.getElementById('multiFormNumber').value = mv.number;
+    document.getElementById('multiFormDate').value = mv.publishDate || '';
+    document.getElementById('multiFormTitle').value = mv.title || '';
+    document.getElementById('multiFormSubtitle').value = mv.subtitle || '';
+    document.getElementById('multiFormNotes').value = mv.notes || '';
+    delBtn.style.display = 'inline-flex';
+  }
+  modal.classList.remove('hidden');
+};
+
+function closeMultiModal() {
+  document.getElementById('multiVideoModal').classList.add('hidden');
+}
+
 function renderTable() {
+  if (activeChannelId === 'multi_youtube') {
+    renderMultiYoutubeTable();
+    return;
+  }
+
   const tbody = document.getElementById('tableBody');
   const isShorts = isShortsChannel(activeChannelId);
   renderTableHead(isShorts);
@@ -1024,8 +1367,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const jumpBtn = document.getElementById('jumpNextBtn');
   if (jumpBtn) {
     jumpBtn.addEventListener('click', () => {
-      const list = getSortedVideos(getChannelVideos());
-      const nextIncomplete = list.find(v => !isRowDone(v));
+      const nextIncomplete = activeChannelId === 'multi_youtube'
+        ? getSortedVideos(multiVideos).find(mv => !isMultiRowDone(mv))
+        : getSortedVideos(getChannelVideos()).find(v => !isRowDone(v));
       if (!nextIncomplete) return;
       const rowEl = document.getElementById('row_' + nextIncomplete.id);
       if (rowEl) {
@@ -1060,9 +1404,55 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Video Modal Events
-  document.getElementById('addVideoBtn').addEventListener('click', () => openModal(null));
+  document.getElementById('addVideoBtn').addEventListener('click', () => {
+    if (activeChannelId === 'multi_youtube') {
+      openMultiModal(null);
+    } else {
+      openModal(null);
+    }
+  });
   document.getElementById('closeModalBtn').addEventListener('click', closeModal);
   document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
+
+  // Multi YouTube Modal Events
+  document.getElementById('closeMultiModalBtn').addEventListener('click', closeMultiModal);
+  document.getElementById('cancelMultiModalBtn').addEventListener('click', closeMultiModal);
+
+  document.getElementById('multiVideoForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const id = document.getElementById('multiFormId').value;
+    const number = Number(document.getElementById('multiFormNumber').value) || 1;
+    const publishDate = document.getElementById('multiFormDate').value;
+    const title = document.getElementById('multiFormTitle').value.trim();
+    const subtitle = document.getElementById('multiFormSubtitle').value.trim();
+    const notes = document.getElementById('multiFormNotes').value.trim();
+
+    if (id) {
+      const mv = multiVideos.find(x => x.id === id);
+      if (mv) Object.assign(mv, { number, publishDate, title, subtitle, notes });
+    } else {
+      multiVideos.push({
+        id: 'mv_' + Date.now(),
+        number,
+        title,
+        subtitle,
+        publishDate,
+        notes,
+        uploads: createEmptyMultiUploads()
+      });
+    }
+    closeMultiModal();
+    renderAll();
+    saveState();
+  });
+
+  document.getElementById('deleteMultiVideoBtn').addEventListener('click', () => {
+    const id = document.getElementById('multiFormId').value;
+    multiVideos = multiVideos.filter(x => x.id !== id);
+    closeMultiModal();
+    renderAll();
+    saveState();
+  });
 
   document.getElementById('videoForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -1154,7 +1544,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Export & Import
   document.getElementById('exportBtn').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ channels, videos }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ channels, videos, multiVideos }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `youtube-takip-${formatYMD(new Date())}.json`;
@@ -1177,6 +1567,10 @@ document.addEventListener('DOMContentLoaded', () => {
           }
           videos = parsed.videos;
           ensureVideoFieldsAndBatches();
+          if (Array.isArray(parsed.multiVideos)) {
+            multiVideos = parsed.multiVideos;
+            ensureMultiVideoFields();
+          }
         }
         renderAll();
         saveState();
