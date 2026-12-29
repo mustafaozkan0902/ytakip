@@ -176,6 +176,48 @@
     </div>
   </div>
 
+  <!-- MULTI YOUTUBE (10 KANAL) VİDEO MODALI -->
+  <div class="modal-backdrop hidden" id="multiVideoModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="multiModalTitle">🌍 Multi YouTube Video Ekle</h3>
+        <button class="close-btn" id="closeMultiModalBtn">✕</button>
+      </div>
+      <form id="multiVideoForm">
+        <input type="hidden" id="multiFormId" />
+        <div class="form-grid">
+          <div class="field">
+            <label>Video No</label>
+            <input type="number" id="multiFormNumber" required />
+          </div>
+          <div class="field">
+            <label>Yayın Tarihi</label>
+            <input type="date" id="multiFormDate" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Video Konusu / Türkçe Başlık</label>
+          <input type="text" id="multiFormTitle" required placeholder="Örn: 18 Mart 1945 — 37 Me 262 vs 1.221 B-17" />
+        </div>
+        <div class="field">
+          <label>İngilizce Başlık / Alt Bilgi (İsteğe Bağlı)</label>
+          <input type="text" id="multiFormSubtitle" placeholder="Örn: When 37 German Jets Ambushed 1,221 American Bombers • 5:55" />
+        </div>
+        <div class="field">
+          <label>Not (İsteğe Bağlı)</label>
+          <input type="text" id="multiFormNotes" placeholder="Örn: Kapak A/B testi açık, müzik The New Order..." />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-danger" id="deleteMultiVideoBtn">Sil</button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn" id="cancelMultiModalBtn">İptal</button>
+            <button type="submit" class="btn btn-primary">Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- KANAL EKLEME / DÜZENLEME MODALI -->
   <div class="modal-backdrop hidden" id="channelModal">
     <div class="modal">
