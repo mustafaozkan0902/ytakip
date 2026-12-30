@@ -31,7 +31,9 @@ function createEmptyMultiFlags() {
 
 function createDefaultMultiMeta() {
   const obj = {};
-  MULTI_CHANNELS.forEach(c => { obj[c.code] = { phoneVerified: false }; });
+  MULTI_CHANNELS.forEach(c => {
+    obj[c.code] = { phoneVerified: false, phoneNumber: '', emailNote: '', notes: '' };
+  });
   return obj;
 }
 
@@ -529,10 +531,19 @@ function ensureMultiVideoFields() {
   }
   MULTI_CHANNELS.forEach(c => {
     if (!multiChannelMeta[c.code] || typeof multiChannelMeta[c.code] !== 'object') {
-      multiChannelMeta[c.code] = { phoneVerified: false };
+      multiChannelMeta[c.code] = { phoneVerified: false, phoneNumber: '', emailNote: '', notes: '' };
     }
     if (typeof multiChannelMeta[c.code].phoneVerified !== 'boolean') {
       multiChannelMeta[c.code].phoneVerified = false;
+    }
+    if (typeof multiChannelMeta[c.code].phoneNumber !== 'string') {
+      multiChannelMeta[c.code].phoneNumber = '';
+    }
+    if (typeof multiChannelMeta[c.code].emailNote !== 'string') {
+      multiChannelMeta[c.code].emailNote = '';
+    }
+    if (typeof multiChannelMeta[c.code].notes !== 'string') {
+      multiChannelMeta[c.code].notes = '';
     }
   });
 
@@ -801,11 +812,38 @@ window.toggleMultiChannelFilter = function(code) {
 
 window.togglePhoneVerified = function(code, ev) {
   if (ev) ev.stopPropagation();
-  if (!multiChannelMeta[code]) multiChannelMeta[code] = { phoneVerified: false };
+  if (!multiChannelMeta[code]) {
+    multiChannelMeta[code] = { phoneVerified: false, phoneNumber: '', emailNote: '', notes: '' };
+  }
   multiChannelMeta[code].phoneVerified = !multiChannelMeta[code].phoneVerified;
   renderAll();
   saveState();
 };
+
+window.openMultiChannelInfoModal = function(code, ev) {
+  if (ev) ev.stopPropagation();
+  const ch = MULTI_CHANNELS.find(c => c.code === code);
+  if (!ch) return;
+  if (!multiChannelMeta[code]) {
+    multiChannelMeta[code] = { phoneVerified: false, phoneNumber: '', emailNote: '', notes: '' };
+  }
+  const meta = multiChannelMeta[code];
+  document.getElementById('multiChInfoTitle').textContent = `${ch.flag} ${ch.code} — Kanal Doğrulama & Not`;
+  document.getElementById('multiChInfoCode').value = code;
+  document.getElementById('multiChInfoMeta').innerHTML = `
+    <strong>${escapeHtml(ch.name)}</strong>
+    <span>Handle: ${escapeHtml(ch.handle)} • En iyi yükleme: ${escapeHtml(ch.window)}</span>
+  `;
+  document.getElementById('multiChPhoneVerified').checked = !!meta.phoneVerified;
+  document.getElementById('multiChPhoneNumber').value = meta.phoneNumber || '';
+  document.getElementById('multiChEmailNote').value = meta.emailNote || '';
+  document.getElementById('multiChNotes').value = meta.notes || '';
+  document.getElementById('multiChannelInfoModal').classList.remove('hidden');
+};
+
+function closeMultiChannelInfoModal() {
+  document.getElementById('multiChannelInfoModal').classList.add('hidden');
+}
 
 function renderFilterPills() {
   const container = document.getElementById('filterPills');
@@ -1084,16 +1122,30 @@ function renderMultiYoutubeTable() {
     const chHeaders = MULTI_CHANNELS.map(ch => {
       const uploadedInCh = multiVideos.filter(mv => mv.uploads && mv.uploads[ch.code]).length;
       const isFiltered = multiMissingChannelFilter === ch.code;
-      const isPhoneOk = !!(multiChannelMeta[ch.code] && multiChannelMeta[ch.code].phoneVerified);
+      const meta = multiChannelMeta[ch.code] || {};
+      const isPhoneOk = !!meta.phoneVerified;
+      const hasNote = !!(
+        (meta.phoneNumber && meta.phoneNumber.trim()) ||
+        (meta.emailNote && meta.emailNote.trim()) ||
+        (meta.notes && meta.notes.trim())
+      );
       const phoneTip = isPhoneOk
         ? `${ch.name}: Telefon doğrulaması TAMAM ✅ (Kaldırmak için tıkla)`
         : `${ch.name}: Telefon doğrulaması YAPILMADI ❌ (Onaylamak için tıkla)`;
+      const editTip = hasNote
+        ? `${ch.name}: Kayıtlı doğrulama numarası / notu görüntüle veya düzenle`
+        : `${ch.name}: Doğrulama numarası / not ekle`;
       const tip = `${ch.name} (${ch.handle}) • En iyi saat: ${ch.window} • Yüklenen: ${uploadedInCh}/${multiVideos.length} (Eksikleri süzmek için tıkla)`;
       return `
         <th class="multi-col-th ${isFiltered ? 'filter-col-active' : ''}" onclick="toggleMultiChannelFilter('${ch.code}')" title="${escapeHtml(tip)}">
-          <button type="button" class="phone-verify-btn ${isPhoneOk ? 'verified' : ''}" onclick="togglePhoneVerified('${ch.code}', event)" title="${escapeHtml(phoneTip)}">
-            📱${isPhoneOk ? '✓' : ''}
-          </button>
+          <div class="phone-ctrl-row">
+            <button type="button" class="phone-verify-btn ${isPhoneOk ? 'verified' : ''}" onclick="togglePhoneVerified('${ch.code}', event)" title="${escapeHtml(phoneTip)}">
+              📱${isPhoneOk ? '✓' : ''}
+            </button>
+            <button type="button" class="phone-edit-btn ${hasNote ? 'has-note' : ''}" onclick="openMultiChannelInfoModal('${ch.code}', event)" title="${escapeHtml(editTip)}">
+              ✏️
+            </button>
+          </div>
           <span class="multi-col-code">${ch.flag} ${ch.code}</span>
           <span class="multi-col-time">${ch.tsi}</span>
         </th>
@@ -1669,6 +1721,30 @@ document.addEventListener('DOMContentLoaded', () => {
     const id = document.getElementById('multiFormId').value;
     multiVideos = multiVideos.filter(x => x.id !== id);
     closeMultiModal();
+    renderAll();
+    saveState();
+  });
+
+  // Multi Channel Phone Verification & Secret Note Modal Events
+  document.getElementById('closeMultiChInfoBtn').addEventListener('click', closeMultiChannelInfoModal);
+  document.getElementById('cancelMultiChInfoBtn').addEventListener('click', closeMultiChannelInfoModal);
+
+  document.getElementById('multiChannelInfoForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const code = document.getElementById('multiChInfoCode').value;
+    if (!code) return;
+    const phoneNumber = document.getElementById('multiChPhoneNumber').value.trim();
+    const emailNote = document.getElementById('multiChEmailNote').value.trim();
+    const notes = document.getElementById('multiChNotes').value.trim();
+    const phoneVerified = document.getElementById('multiChPhoneVerified').checked;
+
+    multiChannelMeta[code] = {
+      phoneVerified,
+      phoneNumber,
+      emailNote,
+      notes
+    };
+    closeMultiChannelInfoModal();
     renderAll();
     saveState();
   });
