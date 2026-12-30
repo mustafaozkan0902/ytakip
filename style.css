@@ -652,20 +652,27 @@ body {
   color: #93c5fd !important;
 }
 
+.phone-ctrl-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  margin-bottom: 4px;
+}
+
 .phone-verify-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  font-size: 0.65rem;
+  gap: 1px;
+  font-size: 0.64rem;
   font-weight: 700;
-  padding: 1px 6px;
+  padding: 1px 5px;
   border-radius: 999px;
   border: 1px solid rgba(239, 68, 68, 0.38);
   background: rgba(239, 68, 68, 0.12);
   color: #fca5a5;
   cursor: pointer;
-  margin-bottom: 4px;
   transition: all 0.12s ease;
 }
 
@@ -677,6 +684,78 @@ body {
   border-color: rgba(16, 185, 129, 0.55);
   background: rgba(16, 185, 129, 0.2);
   color: #34d399;
+}
+
+.phone-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  font-size: 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.75);
+  color: #94a3b8;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.phone-edit-btn:hover {
+  border-color: #60a5fa;
+  color: #f8fafc;
+  transform: scale(1.08);
+}
+
+.phone-edit-btn.has-note {
+  border-color: rgba(59, 130, 246, 0.6);
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+}
+
+.ch-info-banner {
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  margin-bottom: 12px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ch-info-banner strong {
+  color: var(--text);
+  font-size: 0.86rem;
+}
+
+.ch-verify-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem !important;
+  color: var(--text) !important;
+  cursor: pointer;
+  padding: 6px 0;
+}
+
+.ch-verify-checkbox input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--green);
+}
+
+.modal-textarea {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 0.84rem;
+  font-family: inherit;
+  resize: vertical;
 }
 
 .multi-col-code {
