@@ -221,6 +221,45 @@
     </div>
   </div>
 
+  <!-- MULTI YOUTUBE KANAL DOĞRULAMA & NOT DETAYI MODALI -->
+  <div class="modal-backdrop hidden" id="multiChannelInfoModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="multiChInfoTitle">📱 Kanal Doğrulama Detayı</h3>
+        <button class="close-btn" id="closeMultiChInfoBtn">✕</button>
+      </div>
+      <form id="multiChannelInfoForm">
+        <input type="hidden" id="multiChInfoCode" />
+        <div id="multiChInfoMeta" class="ch-info-banner"></div>
+        <div class="field">
+          <label class="ch-verify-checkbox">
+            <input type="checkbox" id="multiChPhoneVerified" />
+            <span>📱 Bu kanal telefon ile doğrulandı</span>
+          </label>
+        </div>
+        <div class="field">
+          <label>📞 Doğrulanan Telefon Numarası (Gizli Not)</label>
+          <input type="text" id="multiChPhoneNumber" placeholder="Örn: +90 5XX XXX XX XX (Kime ait...)" />
+        </div>
+        <div class="field">
+          <label>📧 Kanal E-posta / Hesap Bilgisi (İsteğe Bağlı)</label>
+          <input type="text" id="multiChEmailNote" placeholder="Örn: kanal@...gmail.com" />
+        </div>
+        <div class="field">
+          <label>📝 Kanal Notları (İsteğe Bağlı)</label>
+          <textarea id="multiChNotes" class="modal-textarea" rows="3" placeholder="Doğrulama tarihi, kurtarma bilgisi veya diğer notlar..."></textarea>
+        </div>
+        <div class="modal-actions">
+          <span></span>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn" id="cancelMultiChInfoBtn">İptal</button>
+            <button type="submit" class="btn btn-primary">💾 Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- KANAL EKLEME / DÜZENLEME MODALI -->
   <div class="modal-backdrop hidden" id="channelModal">
     <div class="modal">
