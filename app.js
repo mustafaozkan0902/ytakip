@@ -5,6 +5,7 @@ const CHANNELS_STORAGE_KEY = 'retroshift_youtube_channels_v1';
 const ACTIVE_CHANNEL_KEY = 'retroshift_youtube_active_channel_v1';
 const MULTI_VIDEOS_STORAGE_KEY = 'ytakip_multi_videos_v1';
 const MULTI_META_STORAGE_KEY = 'ytakip_multi_meta_v1';
+const MONTHLY_RATES_STORAGE_KEY = 'ytakip_monthly_rates_v1';
 const AUTH_STORAGE_KEY = 'ytakip_auth_token_v1';
 const EXPECTED_AUTH_HASH = '6e5f59abdf8a7953a2ea21fa07bde40e11301df9eed8048ae7bd3aab58ef770d';
 const FIRESTORE_DOC_ID = 'youtube_video_takip';
@@ -37,6 +38,14 @@ function createDefaultMultiMeta() {
   return obj;
 }
 
+function createEmptyMultiAds() {
+  const obj = {};
+  MULTI_CHANNELS.forEach(c => {
+    obj[c.code] = { enabled: false, amountTL: 0, month: '' };
+  });
+  return obj;
+}
+
 const DEFAULT_MULTI_VIDEOS = [
   {
     id: 'mv_1',
@@ -46,7 +55,8 @@ const DEFAULT_MULTI_VIDEOS = [
     publishDate: '2026-12-29',
     notes: '10 dil paketi hazır (08_coklu_dil_kanallari)',
     edits: createEmptyMultiFlags(),
-    uploads: createEmptyMultiFlags()
+    uploads: createEmptyMultiFlags(),
+    ads: createEmptyMultiAds()
   }
 ];
 
@@ -318,6 +328,7 @@ let activeChannelId = 'ch_retroshift';
 let videos = [];
 let multiVideos = [];
 let multiChannelMeta = createDefaultMultiMeta();
+let monthlyRates = { default: 43.0 };
 let currentFilter = 'all';
 let multiMissingChannelFilter = null; // e.g. 'FR' to show videos not yet uploaded to FR
 let activePacket = 'active30'; // 'active30' | 'all' | '1-30' | '31-60' ...
@@ -330,6 +341,57 @@ function formatYMD(d) {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+function getCurrentYM() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+function getRateForMonth(ym) {
+  if (ym && monthlyRates && Number(monthlyRates[ym]) > 0) {
+    return Number(monthlyRates[ym]);
+  }
+  return (monthlyRates && Number(monthlyRates.default) > 0) ? Number(monthlyRates.default) : 43.0;
+}
+
+function getVideoAdMonth(v) {
+  if (v.adMonth && /^\d{4}-\d{2}$/.test(v.adMonth)) return v.adMonth;
+  if (v.publishDate && /^\d{4}-\d{2}/.test(v.publishDate)) return v.publishDate.slice(0, 7);
+  return getCurrentYM();
+}
+
+function getMultiAdMonth(mv, code) {
+  const entry = mv.ads && mv.ads[code];
+  if (entry && entry.month && /^\d{4}-\d{2}$/.test(entry.month)) return entry.month;
+  if (mv.publishDate && /^\d{4}-\d{2}/.test(mv.publishDate)) return mv.publishDate.slice(0, 7);
+  return getCurrentYM();
+}
+
+function formatTL(val) {
+  const n = Number(val) || 0;
+  const hasFrac = Math.abs(n - Math.round(n)) > 0.004;
+  return n.toLocaleString('tr-TR', {
+    minimumFractionDigits: hasFrac ? 2 : 0,
+    maximumFractionDigits: 2
+  }) + ' ₺';
+}
+
+function formatUSD(val) {
+  const n = Number(val) || 0;
+  return '$' + n.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
+function formatMonthLabel(ym) {
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || 'Diğer';
+  const [y, m] = ym.split('-').map(Number);
+  const months = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  return `${months[m - 1] || m} ${y} (${ym})`;
 }
 
 function setCloudBadge(text, stateClass) {
@@ -368,6 +430,9 @@ function ensureVideoFieldsAndBatches() {
   videos.forEach(v => {
     if (!v.channelId) v.channelId = retroChannelId;
     if (typeof v.images !== 'boolean') v.images = !!v.script;
+    if (typeof v.adEnabled !== 'boolean') v.adEnabled = Number(v.adSpendTL) > 0;
+    if (typeof v.adSpendTL !== 'number' || isNaN(v.adSpendTL)) v.adSpendTL = Number(v.adSpendTL) || 0;
+    if (typeof v.adMonth !== 'string') v.adMonth = '';
   });
 
   // Retro Shift 31-65 kontrolü
@@ -482,9 +547,20 @@ function loadState() {
       multiChannelMeta = JSON.parse(savedMeta);
     } catch (e) {}
   }
+  const savedRates = localStorage.getItem(MONTHLY_RATES_STORAGE_KEY);
+  if (savedRates) {
+    try {
+      const parsedRates = JSON.parse(savedRates);
+      if (parsedRates && typeof parsedRates === 'object') monthlyRates = parsedRates;
+    } catch (e) {}
+  }
+  if (!monthlyRates || typeof monthlyRates !== 'object' || !(Number(monthlyRates.default) > 0)) {
+    monthlyRates = { default: 43.0, ...(monthlyRates || {}) };
+  }
   ensureMultiVideoFields();
   localStorage.setItem(MULTI_VIDEOS_STORAGE_KEY, JSON.stringify(multiVideos));
   localStorage.setItem(MULTI_META_STORAGE_KEY, JSON.stringify(multiChannelMeta));
+  localStorage.setItem(MONTHLY_RATES_STORAGE_KEY, JSON.stringify(monthlyRates));
 
   const savedVideos = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('retroshift_youtube_tracker_1perday_v1');
   if (savedVideos) {
@@ -566,7 +642,44 @@ function ensureMultiVideoFields() {
         if (typeof mv.edits[c.code] !== 'boolean') mv.edits[c.code] = false;
       });
     }
+    if (!mv.ads || typeof mv.ads !== 'object') {
+      mv.ads = createEmptyMultiAds();
+    } else {
+      MULTI_CHANNELS.forEach(c => {
+        const entry = mv.ads[c.code];
+        if (!entry || typeof entry !== 'object') {
+          mv.ads[c.code] = { enabled: false, amountTL: 0, month: '' };
+        } else {
+          entry.amountTL = Number(entry.amountTL) || 0;
+          entry.enabled = typeof entry.enabled === 'boolean' ? entry.enabled : entry.amountTL > 0;
+          entry.month = typeof entry.month === 'string' ? entry.month : '';
+        }
+      });
+    }
   });
+}
+
+function getMultiAdCount(mv) {
+  let count = 0;
+  MULTI_CHANNELS.forEach(c => {
+    if (mv.ads && mv.ads[c.code] && mv.ads[c.code].enabled) count++;
+  });
+  return count;
+}
+
+function getMultiVideoAdTotals(mv) {
+  let tl = 0;
+  let usd = 0;
+  MULTI_CHANNELS.forEach(c => {
+    const entry = mv.ads && mv.ads[c.code];
+    if (entry && entry.enabled && Number(entry.amountTL) > 0) {
+      const amt = Number(entry.amountTL);
+      const ym = getMultiAdMonth(mv, c.code);
+      tl += amt;
+      usd += amt / getRateForMonth(ym);
+    }
+  });
+  return { tl, usd };
 }
 
 function getMultiDoneCount(mv) {
@@ -606,6 +719,7 @@ async function saveState() {
   localStorage.setItem(CHANNELS_STORAGE_KEY, JSON.stringify(channels));
   localStorage.setItem(MULTI_VIDEOS_STORAGE_KEY, JSON.stringify(multiVideos));
   localStorage.setItem(MULTI_META_STORAGE_KEY, JSON.stringify(multiChannelMeta));
+  localStorage.setItem(MONTHLY_RATES_STORAGE_KEY, JSON.stringify(monthlyRates));
   localStorage.setItem(ACTIVE_CHANNEL_KEY, activeChannelId);
 
   if (isFirebaseInitialized && db) {
@@ -617,6 +731,7 @@ async function saveState() {
         videos,
         multiVideos,
         multiChannelMeta,
+        monthlyRates,
         updatedAt: new Date().toISOString()
       });
       setCloudBadge('☁️ Bulut Aktif 🟢', 'online');
@@ -673,11 +788,20 @@ function initFirebaseRealtimeSync() {
           }
         }
 
+        if (data && data.monthlyRates && typeof data.monthlyRates === 'object') {
+          if (JSON.stringify(data.monthlyRates) !== JSON.stringify(monthlyRates)) {
+            monthlyRates = data.monthlyRates;
+            if (!(Number(monthlyRates.default) > 0)) monthlyRates.default = 43.0;
+            changed = true;
+          }
+        }
+
         ensureMultiVideoFields();
         localStorage.setItem(MULTI_VIDEOS_STORAGE_KEY, JSON.stringify(multiVideos));
         localStorage.setItem(MULTI_META_STORAGE_KEY, JSON.stringify(multiChannelMeta));
+        localStorage.setItem(MONTHLY_RATES_STORAGE_KEY, JSON.stringify(monthlyRates));
 
-        if (data && (!Array.isArray(data.multiVideos) || !data.multiChannelMeta)) {
+        if (data && (!Array.isArray(data.multiVideos) || !data.multiChannelMeta || !data.monthlyRates)) {
           saveState();
         }
 
@@ -854,6 +978,8 @@ function renderFilterPills() {
       { key: 'all', label: 'Tümü' },
       { key: 'incomplete', label: '⏳ Yükleme Bekleyen' },
       { key: 'missing_edits', label: '✂️ CapCut Edit Bekleyen' },
+      { key: 'missing_ads', label: '📢 Reklam Verilmeyen' },
+      { key: 'has_ads', label: '💰 Reklam Verilen' },
       { key: 'done', label: '✅ 10/10 Yüklenen' }
     ];
     let html = pills.map(p => `
@@ -868,7 +994,7 @@ function renderFilterPills() {
         </button>
       `;
     } else {
-      html += `<span style="font-size:0.73rem; color:#64748b; padding:4px 6px;">💡 📱 = Telefon Doğrulama • ✂️ = CapCut Edit • 📤 = YouTube Yükleme</span>`;
+      html += `<span style="font-size:0.72rem; color:#64748b; padding:4px 6px;">💡 📱 Doğrulama • ✂️ Edit • 📤 Yükleme • 📢 Reklam</span>`;
     }
 
     container.innerHTML = html;
@@ -899,6 +1025,8 @@ function renderFilterPills() {
         { key: 'incomplete', label: '⏳ Sadece Eksikler' },
         { key: 'missing_capcut', label: '🎬 Video Hazır Olmayan' },
         { key: 'missing_upload', label: '📤 Yükleme Bekleyen' },
+        { key: 'missing_ad', label: '📢 Reklamsızlar' },
+        { key: 'has_ad', label: '💰 Reklam Verilenler' },
         { key: 'done', label: '✅ Tamamlananlar' }
       ]
     : [
@@ -909,6 +1037,8 @@ function renderFilterPills() {
         { key: 'missing_music', label: '🎵 Müzik Bekleyen' },
         { key: 'missing_capcut', label: '✂️ CapCut Bekleyen' },
         { key: 'missing_upload', label: '📤 Yükleme Bekleyen' },
+        { key: 'missing_ad', label: '📢 Reklamsızlar' },
+        { key: 'has_ad', label: '💰 Reklam Verilenler' },
         { key: 'done', label: '✅ Tamamlananlar' }
       ];
 
@@ -919,7 +1049,7 @@ function renderFilterPills() {
   container.querySelectorAll('.pill').forEach(btn => {
     btn.addEventListener('click', () => {
       currentFilter = btn.getAttribute('data-filter');
-      if (currentFilter === 'done' && activePacket === 'active30') {
+      if ((currentFilter === 'done' || currentFilter === 'has_ad') && activePacket === 'active30') {
         activePacket = 'all';
       }
       renderFilterPills();
@@ -1031,6 +1161,7 @@ function renderTableHead(isShorts) {
         <th class="col-title">Short Video Konusu / Başlık</th>
         <th class="col-check">🎬 Video<br><small>Hazır mı?</small></th>
         <th class="col-check">📤 YouTube<br><small>Yüklendi mi?</small></th>
+        <th class="col-ad">📢 Reklam (TL)<br><small>Verildi / Tutar</small></th>
         <th class="col-date">📅 Yayın Günü & Saati<br><small>Her Gün 20:00</small></th>
         <th class="col-status">Durum</th>
         <th class="col-action"></th>
@@ -1047,6 +1178,7 @@ function renderTableHead(isShorts) {
         <th class="col-check">🎵 YT Müzik<br><small>İndirildi mi?</small></th>
         <th class="col-check">✂️ CapCut<br><small>Bitti mi?</small></th>
         <th class="col-check">📤 YouTube<br><small>Yüklendi mi?</small></th>
+        <th class="col-ad">📢 Reklam (TL)<br><small>Verildi / Tutar</small></th>
         <th class="col-date">📅 Yayın Günü & Saati<br><small>Planlanan Tarih</small></th>
         <th class="col-status">Durum</th>
         <th class="col-action"></th>
@@ -1157,7 +1289,7 @@ function renderMultiYoutubeTable() {
         <th class="col-no" id="thSortNo" style="cursor:pointer;" title="Sıralamayı değiştirmek için tıklayın">No ⇅</th>
         <th class="col-title">Video Konusu / Başlık</th>
         <th class="col-multi-date">📅 Yayın Tarihi</th>
-        <th class="col-multi-prog" title="Üstte CapCut Edit, altta YouTube Yükleme toplamı (Tıklayınca 10 kanalı toplu işaretler)">✂️ / 📤</th>
+        <th class="col-multi-prog" title="CapCut Edit / YouTube Yükleme / Reklam Harcaması">✂️ / 📤 / 📢</th>
         ${chHeaders}
         <th class="col-action"></th>
       </tr>
@@ -1177,6 +1309,8 @@ function renderMultiYoutubeTable() {
       }
       if (currentFilter === 'incomplete') return !isMultiRowDone(mv);
       if (currentFilter === 'missing_edits') return getMultiEditCount(mv) < MULTI_CHANNELS.length;
+      if (currentFilter === 'missing_ads') return getMultiAdCount(mv) < MULTI_CHANNELS.length;
+      if (currentFilter === 'has_ads') return getMultiAdCount(mv) > 0;
       if (currentFilter === 'done') return isMultiRowDone(mv);
       return true;
     })
@@ -1197,6 +1331,8 @@ function renderMultiYoutubeTable() {
   tbody.innerHTML = filtered.map(mv => {
     const editCount = getMultiEditCount(mv);
     const doneCount = getMultiDoneCount(mv);
+    const adCount = getMultiAdCount(mv);
+    const adTotals = getMultiVideoAdTotals(mv);
     const allEditsDone = editCount === MULTI_CHANNELS.length;
     const allDone = doneCount === MULTI_CHANNELS.length;
     const editProgClass = allEditsDone ? 'edit-complete' : (editCount > 0 ? 'partial' : '');
@@ -1205,8 +1341,13 @@ function renderMultiYoutubeTable() {
     const channelCells = MULTI_CHANNELS.map(ch => {
       const isEdited = !!(mv.edits && mv.edits[ch.code]);
       const isUploaded = !!(mv.uploads && mv.uploads[ch.code]);
+      const adObj = (mv.ads && mv.ads[ch.code]) || { enabled: false, amountTL: 0, month: '' };
+      const isAdOn = !!adObj.enabled;
+      const adAmt = Number(adObj.amountTL) || 0;
+      const adLabel = isAdOn ? (adAmt > 0 ? `📢 ${Math.round(adAmt)}₺` : '📢✓') : '📢';
       const editTip = `${ch.flag} ${ch.name} — CapCut Edit: ${isEdited ? 'Yapıldı ✅' : 'Bekliyor'}`;
       const uploadTip = `${ch.flag} ${ch.name} (${ch.handle}) • ${ch.window} — YouTube Yükleme: ${isUploaded ? 'Yüklendi ✅' : 'Bekliyor'}`;
+      const adTip = `${ch.flag} ${ch.name} — Reklam: ${isAdOn ? formatTL(adAmt) : 'Reklam Verilmedi'} (Düzenlemek için tıkla)`;
       return `
         <td class="multi-cell">
           <div class="multi-dual-stack">
@@ -1215,6 +1356,9 @@ function renderMultiYoutubeTable() {
             </button>
             <button type="button" class="multi-mini-btn ${isUploaded ? 'upload-done' : ''}" onclick="toggleMultiUpload('${mv.id}', '${ch.code}')" title="${escapeHtml(uploadTip)}">
               📤${isUploaded ? '✓' : ''}
+            </button>
+            <button type="button" class="multi-mini-btn ${isAdOn ? 'ad-done' : ''}" onclick="openMultiAdModal('${mv.id}', '${ch.code}')" title="${escapeHtml(adTip)}">
+              ${adLabel}
             </button>
           </div>
         </td>
@@ -1241,6 +1385,9 @@ function renderMultiYoutubeTable() {
             </button>
             <button type="button" class="multi-prog-btn ${uploadProgClass}" onclick="toggleAllMultiChannels('${mv.id}')" title="10 kanalın tamamında YouTube Yükleme durumunu toplu değiştir">
               📤 ${doneCount}/${MULTI_CHANNELS.length}
+            </button>
+            <button type="button" class="multi-prog-btn ${adCount > 0 ? 'ad-active' : ''}" onclick="openAdSummaryModal()" title="Bu videoda ${adCount}/10 kanala reklam verildi (${formatTL(adTotals.tl)} ≈ ${formatUSD(adTotals.usd)})">
+              📢 ${adTotals.tl > 0 ? formatTL(adTotals.tl) : `${adCount}/${MULTI_CHANNELS.length}`}
             </button>
           </div>
         </td>
@@ -1345,7 +1492,7 @@ function renderTable() {
   const tbody = document.getElementById('tableBody');
   const isShorts = isShortsChannel(activeChannelId);
   renderTableHead(isShorts);
-  const colSpan = isShorts ? 7 : 11;
+  const colSpan = isShorts ? 8 : 12;
   const baseList = getChannelVideos();
   const usePackets = baseList.length > 30 && !searchQuery;
 
@@ -1361,13 +1508,15 @@ function renderTable() {
       if (currentFilter === 'missing_music') return !v.music;
       if (currentFilter === 'missing_capcut') return !v.capcut;
       if (currentFilter === 'missing_upload') return !v.youtubeUpload;
+      if (currentFilter === 'missing_ad') return !v.adEnabled;
+      if (currentFilter === 'has_ad') return !!v.adEnabled;
       if (currentFilter === 'done') return isRowDone(v);
       return true;
     })
   );
 
   // 30'lu paket ve Aktif Sıra (Sıradaki 30) uygulaması
-  if (usePackets && currentFilter !== 'done') {
+  if (usePackets && currentFilter !== 'done' && currentFilter !== 'has_ad') {
     if (activePacket === 'active30') {
       filtered = filtered.filter(v => !(v.youtubeUpload || v.publishStatus === 'published')).slice(0, 30);
     } else if (activePacket !== 'all' && activePacket.includes('-')) {
@@ -1428,6 +1577,14 @@ function renderTable() {
           </div>
         </td>
         ${stageCells}
+        <td class="col-ad">
+          <div class="ad-inline-wrap">
+            <button type="button" class="ad-toggle-btn ${v.adEnabled ? 'active' : ''}" onclick="toggleVideoAd('${v.id}')" title="${v.adEnabled ? 'Reklam verildi ✅ (Kaldırmak için tıkla)' : 'Reklam verilmedi (İşaretlemek için tıkla)'}">
+              📢
+            </button>
+            <input type="number" class="ad-amount-input ${v.adEnabled ? 'has-ad' : ''}" min="0" step="0.01" placeholder="0 ₺" value="${Number(v.adSpendTL) > 0 ? v.adSpendTL : ''}" onchange="updateVideoAdSpend('${v.id}', this.value)" title="Bu video için harcanan reklam tutarı (TL)" />
+          </div>
+        </td>
         <td class="col-date">
           <div class="date-inline-wrap">
             <input type="date" class="inline-input" value="${v.publishDate || ''}" onchange="updateField('${v.id}', 'publishDate', this.value)" />
@@ -1479,6 +1636,339 @@ window.updateField = function(id, field, val) {
   saveState();
 };
 
+window.toggleVideoAd = function(id) {
+  const v = videos.find(x => x.id === id);
+  if (!v) return;
+  v.adEnabled = !v.adEnabled;
+  if (v.adEnabled && !v.adMonth) {
+    v.adMonth = getVideoAdMonth(v);
+  }
+  renderAll();
+  saveState();
+};
+
+window.updateVideoAdSpend = function(id, rawVal) {
+  const v = videos.find(x => x.id === id);
+  if (!v) return;
+  const num = parseFloat(rawVal);
+  v.adSpendTL = (!isNaN(num) && num > 0) ? Math.round(num * 100) / 100 : 0;
+  if (v.adSpendTL > 0) {
+    v.adEnabled = true;
+    if (!v.adMonth) v.adMonth = getVideoAdMonth(v);
+  }
+  renderAll();
+  saveState();
+};
+
+window.openMultiAdModal = function(videoId, code) {
+  const mv = multiVideos.find(x => x.id === videoId);
+  const ch = MULTI_CHANNELS.find(c => c.code === code);
+  if (!mv || !ch) return;
+  if (!mv.ads) mv.ads = createEmptyMultiAds();
+  const adObj = mv.ads[code] || { enabled: false, amountTL: 0, month: '' };
+  const defaultMonth = adObj.month || (mv.publishDate ? mv.publishDate.slice(0, 7) : getCurrentYM());
+
+  document.getElementById('multiAdModalTitle').textContent = `📢 ${ch.flag} ${ch.code} — Reklam Harcaması`;
+  document.getElementById('multiAdVideoId').value = mv.id;
+  document.getElementById('multiAdChannelCode').value = code;
+  document.getElementById('multiAdInfoBanner').innerHTML = `
+    <strong>#${mv.number} — ${escapeHtml(mv.title)}</strong>
+    <span>${ch.flag} ${escapeHtml(ch.name)} (${escapeHtml(ch.handle)})</span>
+  `;
+  document.getElementById('multiAdEnabledChk').checked = !!adObj.enabled;
+  document.getElementById('multiAdAmountInput').value = Number(adObj.amountTL) > 0 ? adObj.amountTL : '';
+  document.getElementById('multiAdMonthInput').value = defaultMonth;
+  document.getElementById('multiAdModal').classList.remove('hidden');
+  setTimeout(() => document.getElementById('multiAdAmountInput').focus(), 40);
+};
+
+function closeMultiAdModal() {
+  document.getElementById('multiAdModal').classList.add('hidden');
+}
+
+window.updateMonthlyRate = function(ym, rawVal) {
+  const num = parseFloat(rawVal);
+  if (isNaN(num) || num <= 0) return;
+  monthlyRates[ym] = Math.round(num * 100) / 100;
+  if (ym === getCurrentYM()) {
+    monthlyRates.default = monthlyRates[ym];
+  }
+  renderAdFooterBar();
+  if (!document.getElementById('adSummaryModal').classList.contains('hidden')) {
+    renderAdSummaryModal();
+  }
+  if (activeChannelId === 'multi_youtube') {
+    renderMultiYoutubeTable();
+  }
+  saveState();
+};
+
+function renderAdFooterBar() {
+  const bar = document.getElementById('adFooterBar');
+  if (!bar) return;
+
+  const curYM = getCurrentYM();
+  const curRate = getRateForMonth(curYM);
+  let adCount = 0;
+  let noAdCount = 0;
+  let totalTL = 0;
+  let totalUSD = 0;
+  let scopeLabel = '';
+
+  if (activeChannelId === 'multi_youtube') {
+    scopeLabel = '🌍 Multi YouTube (10 Kanal)';
+    multiVideos.forEach(mv => {
+      MULTI_CHANNELS.forEach(ch => {
+        const entry = mv.ads && mv.ads[ch.code];
+        if (entry && entry.enabled) {
+          adCount++;
+          const amt = Number(entry.amountTL) || 0;
+          totalTL += amt;
+          totalUSD += amt / getRateForMonth(getMultiAdMonth(mv, ch.code));
+        } else {
+          noAdCount++;
+        }
+      });
+    });
+  } else {
+    scopeLabel = activeChannelId === 'all' ? '🌐 Tüm Tekli Kanallar' : `📺 ${getActiveChannelObj().name}`;
+    const list = getChannelVideos();
+    list.forEach(v => {
+      if (v.adEnabled) {
+        adCount++;
+        const amt = Number(v.adSpendTL) || 0;
+        totalTL += amt;
+        totalUSD += amt / getRateForMonth(getVideoAdMonth(v));
+      } else {
+        noAdCount++;
+      }
+    });
+  }
+
+  bar.innerHTML = `
+    <div class="ad-footer-left">
+      <span style="font-weight:800; color:#e2e8f0;">${escapeHtml(scopeLabel)} Reklam Dip Toplamı:</span>
+      <span class="ad-stat-chip">📢 Reklamlı: <strong>${adCount}</strong></span>
+      <span class="ad-stat-chip" style="cursor:pointer;" onclick="quickFilterNoAds()" title="Reklam verilmeyenleri listele">⬜ Reklamsız: <strong>${noAdCount}</strong></span>
+      <span class="ad-stat-chip tl-chip">💰 Toplam: <strong>${formatTL(totalTL)}</strong></span>
+      <span class="ad-stat-chip usd-chip">💵 Dolar Karşılığı: <strong>${formatUSD(totalUSD)}</strong></span>
+    </div>
+    <div class="ad-footer-right">
+      <div class="rate-inline-box" title="${formatMonthLabel(curYM)} ayı için USD/TRY kuru">
+        <span>💱 ${curYM} Kuru:</span>
+        <input type="number" class="rate-inline-input" step="0.01" min="1" value="${curRate}" onchange="updateMonthlyRate('${curYM}', this.value)" />
+        <span>₺</span>
+      </div>
+      <button type="button" class="btn btn-sm btn-channel-add" onclick="openAdSummaryModal()">
+        📊 Aylık Kur & Tüm Kanallar Özeti
+      </button>
+    </div>
+  `;
+}
+
+window.quickFilterNoAds = function() {
+  if (activeChannelId === 'multi_youtube') {
+    currentFilter = 'missing_ads';
+    multiMissingChannelFilter = null;
+  } else {
+    currentFilter = 'missing_ad';
+  }
+  renderFilterPills();
+  renderPacketBar();
+  renderTable();
+};
+
+window.openAdSummaryModal = function() {
+  renderAdSummaryModal();
+  document.getElementById('adSummaryModal').classList.remove('hidden');
+};
+
+function closeAdSummaryModal() {
+  document.getElementById('adSummaryModal').classList.add('hidden');
+}
+
+function renderAdSummaryModal() {
+  const container = document.getElementById('adSummaryContent');
+  if (!container) return;
+
+  const curYM = getCurrentYM();
+  const monthMap = {}; // ym -> { tl, count }
+  monthMap[curYM] = { tl: 0, count: 0 };
+
+  const channelRows = [];
+  let grandTL = 0;
+  let grandUSD = 0;
+  let grandAdCount = 0;
+  let grandNoAdCount = 0;
+
+  // 1. Tekli kanallar
+  channels.forEach(ch => {
+    const list = videos.filter(v => v.channelId === ch.id);
+    let chTL = 0, chUSD = 0, chAds = 0, chNoAds = 0;
+    list.forEach(v => {
+      if (v.adEnabled) {
+        chAds++;
+        const amt = Number(v.adSpendTL) || 0;
+        const ym = getVideoAdMonth(v);
+        const rate = getRateForMonth(ym);
+        chTL += amt;
+        chUSD += amt / rate;
+        if (!monthMap[ym]) monthMap[ym] = { tl: 0, count: 0 };
+        monthMap[ym].tl += amt;
+        monthMap[ym].count += 1;
+      } else {
+        chNoAds++;
+      }
+    });
+    grandTL += chTL;
+    grandUSD += chUSD;
+    grandAdCount += chAds;
+    grandNoAdCount += chNoAds;
+    channelRows.push({
+      label: `📺 ${ch.name}`,
+      ads: chAds,
+      noAds: chNoAds,
+      tl: chTL,
+      usd: chUSD
+    });
+  });
+
+  // 2. Multi YouTube (10 Kanal ayrı ayrı)
+  MULTI_CHANNELS.forEach(mc => {
+    let chTL = 0, chUSD = 0, chAds = 0, chNoAds = 0;
+    multiVideos.forEach(mv => {
+      const entry = mv.ads && mv.ads[mc.code];
+      if (entry && entry.enabled) {
+        chAds++;
+        const amt = Number(entry.amountTL) || 0;
+        const ym = getMultiAdMonth(mv, mc.code);
+        const rate = getRateForMonth(ym);
+        chTL += amt;
+        chUSD += amt / rate;
+        if (!monthMap[ym]) monthMap[ym] = { tl: 0, count: 0 };
+        monthMap[ym].tl += amt;
+        monthMap[ym].count += 1;
+      } else {
+        chNoAds++;
+      }
+    });
+    grandTL += chTL;
+    grandUSD += chUSD;
+    grandAdCount += chAds;
+    grandNoAdCount += chNoAds;
+    channelRows.push({
+      label: `${mc.flag} ${mc.code} — ${mc.name}`,
+      ads: chAds,
+      noAds: chNoAds,
+      tl: chTL,
+      usd: chUSD
+    });
+  });
+
+  const sortedMonths = Object.keys(monthMap).sort();
+  let monthTotalTL = 0;
+  let monthTotalUSD = 0;
+  const monthRowsHtml = sortedMonths.map(ym => {
+    const info = monthMap[ym];
+    const rate = getRateForMonth(ym);
+    const usd = info.tl / rate;
+    monthTotalTL += info.tl;
+    monthTotalUSD += usd;
+    return `
+      <tr>
+        <td><strong>${formatMonthLabel(ym)}</strong></td>
+        <td class="num">${info.count} reklam</td>
+        <td class="num" style="color:#e9d5ff; font-weight:700;">${formatTL(info.tl)}</td>
+        <td class="num">
+          <input type="number" class="rate-inline-input" step="0.01" min="1" value="${rate}" onchange="updateMonthlyRate('${ym}', this.value)" /> ₺
+        </td>
+        <td class="num" style="color:#34d399; font-weight:800;">${formatUSD(usd)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  const chRowsHtml = channelRows.map(r => `
+    <tr>
+      <td>${escapeHtml(r.label)}</td>
+      <td class="num" style="color:#c4b5fd;">${r.ads}</td>
+      <td class="num" style="color:#94a3b8;">${r.noAds}</td>
+      <td class="num" style="color:#e9d5ff; font-weight:700;">${formatTL(r.tl)}</td>
+      <td class="num" style="color:#34d399; font-weight:700;">${formatUSD(r.usd)}</td>
+    </tr>
+  `).join('');
+
+  container.innerHTML = `
+    <div class="ad-grand-cards">
+      <div class="ad-grand-card">
+        <div class="lbl">💰 Genel Toplam (TL)</div>
+        <div class="val" style="color:#e9d5ff;">${formatTL(grandTL)}</div>
+      </div>
+      <div class="ad-grand-card">
+        <div class="lbl">💵 Genel Toplam (USD)</div>
+        <div class="val" style="color:#34d399;">${formatUSD(grandUSD)}</div>
+      </div>
+      <div class="ad-grand-card">
+        <div class="lbl">📢 Reklam Verilen</div>
+        <div class="val" style="color:#60a5fa;">${grandAdCount}</div>
+      </div>
+      <div class="ad-grand-card">
+        <div class="lbl">⬜ Reklam Verilmeyen</div>
+        <div class="val" style="color:#fbbf24;">${grandNoAdCount}</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="ad-section-title">🗓️ Aylık Reklam Harcaması & O Aya Ait USD/TRY Kuru</div>
+      <table class="ad-mini-table">
+        <thead>
+          <tr>
+            <th>Ay</th>
+            <th class="num">Reklam Adedi</th>
+            <th class="num">Toplam (TL)</th>
+            <th class="num">O Ayın Kuru (USD/TRY)</th>
+            <th class="num">Dolar Karşılığı ($)</th>
+          </tr>
+        </thead>
+        <tbody>${monthRowsHtml}</tbody>
+        <tfoot>
+          <tr>
+            <td>GENEL DİP TOPLAM</td>
+            <td class="num">${grandAdCount} reklam</td>
+            <td class="num" style="color:#e9d5ff;">${formatTL(monthTotalTL)}</td>
+            <td class="num">—</td>
+            <td class="num" style="color:#34d399;">${formatUSD(monthTotalUSD)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <div>
+      <div class="ad-section-title">📺 Kanal Bazlı Reklam Harcamaları (Tüm Kanallar)</div>
+      <table class="ad-mini-table">
+        <thead>
+          <tr>
+            <th>Kanal</th>
+            <th class="num">Reklamlı</th>
+            <th class="num">Reklamsız</th>
+            <th class="num">Toplam (TL)</th>
+            <th class="num">Toplam (USD)</th>
+          </tr>
+        </thead>
+        <tbody>${chRowsHtml}</tbody>
+        <tfoot>
+          <tr>
+            <td>TÜM KANALLAR TOPLAMI</td>
+            <td class="num">${grandAdCount}</td>
+            <td class="num">${grandNoAdCount}</td>
+            <td class="num" style="color:#e9d5ff;">${formatTL(grandTL)}</td>
+            <td class="num" style="color:#34d399;">${formatUSD(grandUSD)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  `;
+}
+
 function populateChannelSelect(selectedId) {
   const sel = document.getElementById('formChannelId');
   sel.innerHTML = channels.map(ch => `
@@ -1503,6 +1993,8 @@ window.openModal = function(id) {
     document.getElementById('formTitle').value = '';
     document.getElementById('formPublishDate').value = formatYMD(new Date());
     document.getElementById('formPublishTime').value = chObj.defaultTime || '03:00';
+    document.getElementById('formAdSpendTL').value = '';
+    document.getElementById('formAdMonth').value = getCurrentYM();
     document.getElementById('formNotes').value = '';
     delBtn.style.display = 'none';
   } else {
@@ -1516,6 +2008,8 @@ window.openModal = function(id) {
     document.getElementById('formTitle').value = v.title || '';
     document.getElementById('formPublishDate').value = v.publishDate || '';
     document.getElementById('formPublishTime').value = v.publishTime || '03:00';
+    document.getElementById('formAdSpendTL').value = Number(v.adSpendTL) > 0 ? v.adSpendTL : '';
+    document.getElementById('formAdMonth').value = getVideoAdMonth(v);
     document.getElementById('formNotes').value = v.notes || '';
     delBtn.style.display = 'inline-flex';
   }
@@ -1560,6 +2054,7 @@ function renderAll() {
   renderFilterPills();
   renderPacketBar();
   renderTable();
+  renderAdFooterBar();
 }
 
 window.cycleSortMode = function() {
@@ -1709,7 +2204,8 @@ document.addEventListener('DOMContentLoaded', () => {
         publishDate,
         notes,
         edits: createEmptyMultiFlags(),
-        uploads: createEmptyMultiFlags()
+        uploads: createEmptyMultiFlags(),
+        ads: createEmptyMultiAds()
       });
     }
     closeMultiModal();
@@ -1749,6 +2245,50 @@ document.addEventListener('DOMContentLoaded', () => {
     saveState();
   });
 
+  // Multi Channel Ad Spend Modal Events
+  document.getElementById('closeMultiAdModalBtn').addEventListener('click', closeMultiAdModal);
+  document.getElementById('cancelMultiAdBtn').addEventListener('click', closeMultiAdModal);
+
+  document.getElementById('multiAdAmountInput').addEventListener('input', e => {
+    const val = parseFloat(e.target.value);
+    if (!isNaN(val) && val > 0) {
+      document.getElementById('multiAdEnabledChk').checked = true;
+    }
+  });
+
+  document.getElementById('multiAdForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const videoId = document.getElementById('multiAdVideoId').value;
+    const code = document.getElementById('multiAdChannelCode').value;
+    const mv = multiVideos.find(x => x.id === videoId);
+    if (!mv || !code) return;
+    if (!mv.ads) mv.ads = createEmptyMultiAds();
+    const rawAmt = parseFloat(document.getElementById('multiAdAmountInput').value);
+    const amountTL = (!isNaN(rawAmt) && rawAmt > 0) ? Math.round(rawAmt * 100) / 100 : 0;
+    const enabled = document.getElementById('multiAdEnabledChk').checked || amountTL > 0;
+    const month = document.getElementById('multiAdMonthInput').value || getCurrentYM();
+    mv.ads[code] = { enabled, amountTL, month };
+    closeMultiAdModal();
+    renderAll();
+    saveState();
+  });
+
+  document.getElementById('clearMultiAdBtn').addEventListener('click', () => {
+    const videoId = document.getElementById('multiAdVideoId').value;
+    const code = document.getElementById('multiAdChannelCode').value;
+    const mv = multiVideos.find(x => x.id === videoId);
+    if (!mv || !code) return;
+    if (!mv.ads) mv.ads = createEmptyMultiAds();
+    mv.ads[code] = { enabled: false, amountTL: 0, month: '' };
+    closeMultiAdModal();
+    renderAll();
+    saveState();
+  });
+
+  // Ad Summary Modal Events
+  document.getElementById('closeAdSummaryBtn').addEventListener('click', closeAdSummaryModal);
+  document.getElementById('doneAdSummaryBtn').addEventListener('click', closeAdSummaryModal);
+
   document.getElementById('videoForm').addEventListener('submit', e => {
     e.preventDefault();
     const id = document.getElementById('formVideoId').value;
@@ -1758,11 +2298,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const title = document.getElementById('formTitle').value.trim();
     const publishDate = document.getElementById('formPublishDate').value;
     const publishTime = document.getElementById('formPublishTime').value;
+    const rawAd = parseFloat(document.getElementById('formAdSpendTL').value);
+    const adSpendTL = (!isNaN(rawAd) && rawAd > 0) ? Math.round(rawAd * 100) / 100 : 0;
+    const adMonth = document.getElementById('formAdMonth').value || '';
     const notes = document.getElementById('formNotes').value.trim();
 
     if (id) {
       const v = videos.find(x => x.id === id);
-      if (v) Object.assign(v, { channelId, number, yearEra, title, publishDate, publishTime, notes });
+      if (v) {
+        const adEnabled = adSpendTL > 0 ? true : v.adEnabled;
+        Object.assign(v, { channelId, number, yearEra, title, publishDate, publishTime, adEnabled, adSpendTL, adMonth, notes });
+      }
     } else {
       videos.push({
         id: 'v_' + Date.now(),
@@ -1776,6 +2322,9 @@ document.addEventListener('DOMContentLoaded', () => {
         music: false,
         capcut: false,
         youtubeUpload: false,
+        adEnabled: adSpendTL > 0,
+        adSpendTL,
+        adMonth,
         publishDate,
         publishTime,
         publishStatus: 'draft',
@@ -1839,7 +2388,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Export & Import
   document.getElementById('exportBtn').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ channels, videos, multiVideos, multiChannelMeta }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ channels, videos, multiVideos, multiChannelMeta, monthlyRates }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `youtube-takip-${formatYMD(new Date())}.json`;
@@ -1867,6 +2416,9 @@ document.addEventListener('DOMContentLoaded', () => {
           }
           if (parsed.multiChannelMeta && typeof parsed.multiChannelMeta === 'object') {
             multiChannelMeta = parsed.multiChannelMeta;
+          }
+          if (parsed.monthlyRates && typeof parsed.monthlyRates === 'object') {
+            monthlyRates = parsed.monthlyRates;
           }
           ensureMultiVideoFields();
         }
