@@ -510,27 +510,85 @@ body {
 }
 
 .col-check {
-  width: 105px;
+  width: 92px;
   text-align: center;
 }
 
 /* BIG EASY CLICKABLE CHECK BUTTONS */
 .check-btn {
   width: 100%;
-  max-width: 92px;
-  height: 32px;
+  max-width: 84px;
+  height: 30px;
   border-radius: 7px;
   border: 1px solid var(--border);
   background: rgba(15, 23, 42, 0.6);
   color: #64748b;
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   transition: all 0.12s ease;
+}
+
+/* REKLAM SÜTUNU (TEKLİ KANALLAR) */
+.col-ad {
+  width: 128px;
+  white-space: nowrap;
+}
+
+.ad-inline-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ad-toggle-btn {
+  height: 30px;
+  min-width: 30px;
+  padding: 0 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.65);
+  color: #64748b;
+  font-size: 0.78rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.12s ease;
+}
+
+.ad-toggle-btn:hover {
+  border-color: #a855f7;
+}
+
+.ad-toggle-btn.active {
+  background: rgba(168, 85, 247, 0.22);
+  border-color: rgba(168, 85, 247, 0.65);
+  color: #e9d5ff;
+}
+
+.ad-amount-input {
+  width: 76px;
+  height: 30px;
+  background: #0f172a;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 3px 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-align: right;
+  font-family: inherit;
+}
+
+.ad-amount-input.has-ad {
+  border-color: rgba(168, 85, 247, 0.55);
+  background: rgba(168, 85, 247, 0.1);
+  color: #f3e8ff;
 }
 
 .check-btn:hover {
@@ -817,6 +875,183 @@ body {
   background: var(--green-bg);
   border-color: rgba(16, 185, 129, 0.55);
   color: #34d399;
+}
+
+.multi-mini-btn.ad-done {
+  background: rgba(168, 85, 247, 0.22);
+  border-color: rgba(168, 85, 247, 0.6);
+  color: #e9d5ff;
+  font-size: 0.64rem;
+  padding: 0 3px;
+  width: auto;
+  min-width: 48px;
+}
+
+.multi-prog-btn.ad-active {
+  background: rgba(168, 85, 247, 0.18);
+  border-color: rgba(168, 85, 247, 0.55);
+  color: #e9d5ff;
+}
+
+/* SABİT DİP TOPLAM REKLAM BARI */
+.ad-footer-bar {
+  flex-shrink: 0;
+  margin-top: 10px;
+  background: linear-gradient(90deg, #151e34 0%, #1c1733 100%);
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  border-radius: 10px;
+  padding: 8px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+
+.ad-footer-left,
+.ad-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ad-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
+.ad-stat-chip strong {
+  color: #fff;
+}
+
+.ad-stat-chip.tl-chip {
+  border-color: rgba(168, 85, 247, 0.5);
+  background: rgba(168, 85, 247, 0.15);
+  color: #e9d5ff;
+}
+
+.ad-stat-chip.usd-chip {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+
+.rate-inline-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid var(--border);
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.rate-inline-input {
+  width: 64px;
+  background: #0b1120;
+  border: 1px solid var(--border);
+  color: #fcd34d;
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-align: right;
+}
+
+/* AYLIK REKLAM ÖZET MODALI */
+.modal.modal-wide {
+  max-width: 780px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.ad-summary-body {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 4px;
+}
+
+.ad-grand-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 10px;
+}
+
+.ad-grand-card {
+  background: #0f172a;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+.ad-grand-card .lbl {
+  font-size: 0.74rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.ad-grand-card .val {
+  font-size: 1.2rem;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+.ad-mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  background: #0f172a;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.ad-mini-table th,
+.ad-mini-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid rgba(51, 65, 85, 0.55);
+  text-align: left;
+}
+
+.ad-mini-table th {
+  background: #141e33;
+  color: #cbd5e1;
+  font-size: 0.74rem;
+}
+
+.ad-mini-table td.num,
+.ad-mini-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ad-mini-table tfoot td {
+  background: #162238;
+  font-weight: 800;
+  color: #f8fafc;
+  border-top: 2px solid var(--border);
+}
+
+.ad-section-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #c4b5fd;
+  margin-bottom: 6px;
 }
 
 .col-multi-prog {
